@@ -141,17 +141,33 @@ function getPrompt() {
   return SYSTEM_RULES + `\nMODULE: CHEQUE / KACCHI PARCHI. Extract party, chequeNo, chequeDate, items, amount.`;
 }
 
+async function getAvailableFlashModels(key) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
+    const data = await res.json();
+    if (!data.models) return ['gemini-3.8-flash', 'gemini-2.5-flash'];
+    const supported = data.models
+      .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => m.name.replace('models/', ''));
+    const flash = supported.filter(name => name.includes('flash'));
+    const others = supported.filter(name => !name.includes('flash'));
+    return [...flash, ...others].slice(0, 5);
+  } catch {
+    return ['gemini-3.8-flash', 'gemini-2.5-flash'];
+  }
+}
+
 async function callGemini(parts) {
   const key = localStorage.getItem('srv_api_key');
   if (!key) { openPage('settings'); throw new Error('कृपया पहले Settings में Gemini API Key डालें।'); }
 
-  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
+  const models = await getAvailableFlashModels(key);
   let lastError = 'Unknown error';
 
   for (const model of models) {
     setStatus(`Extracting with ${model}...`);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), 30000);
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
         method: 'POST',
@@ -170,7 +186,7 @@ async function callGemini(parts) {
       return JSON.parse(raw);
     } catch (e) {
       clearTimeout(timer);
-      lastError = e.name === 'AbortError' ? `${model}: Timeout (25s)` : `${model}: ${e.message}`;
+      lastError = e.name === 'AbortError' ? `${model}: Timeout (30s)` : `${model}: ${e.message}`;
     }
   }
   throw new Error(lastError);
