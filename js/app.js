@@ -144,14 +144,36 @@ function getPrompt() {
 async function callGemini(parts) {
   const key = localStorage.getItem('srv_api_key');
   if (!key) { openPage('settings'); throw new Error('कृपया पहले Settings में Gemini API Key डालें।'); }
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts }] })
-  });
-  const data = await res.json();
-  if (data.error) throw new Error(data.error.message);
-  const raw = data.candidates[0].content.parts[0].text.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim();
-  return JSON.parse(raw);
+
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
+  let lastError = 'Unknown error';
+
+  for (const model of models) {
+    setStatus(`Extracting with ${model}...`);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      const data = await res.json();
+      if (data.error) {
+        lastError = `${model}: ${data.error.message}`;
+        continue;
+      }
+      const raw = data.candidates[0].content.parts[0].text.trim()
+        .replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+      return JSON.parse(raw);
+    } catch (e) {
+      clearTimeout(timer);
+      lastError = e.name === 'AbortError' ? `${model}: Timeout (25s)` : `${model}: ${e.message}`;
+    }
+  }
+  throw new Error(lastError);
 }
 
 async function runDigitize() {
