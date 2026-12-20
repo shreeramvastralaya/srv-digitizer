@@ -144,7 +144,7 @@ function getPrompt() {
 async function callGemini(parts) {
   const key = localStorage.getItem('srv_api_key');
   if (!key) { openPage('settings'); throw new Error('कृपया पहले Settings में Gemini API Key डालें।'); }
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ parts }] })
   });
